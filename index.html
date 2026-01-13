@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Employee Attendance System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="compressed_162f73e4ee5f1552da4130dbf53a505f.webp">
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+*{font-family:Poppins,sans-serif;box-sizing:border-box}
+body{margin:0;padding:20px;min-height:100vh;background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);color:#fff}
+.container{max-width:1100px;margin:auto}
+.card{background:#fff;color:#333;padding:25px;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.3)}
+h2,h3{text-align:center}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+label{font-size:14px;font-weight:500}
+input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #ccc}
+.buttons{display:flex;gap:15px;margin-top:20px}
+button{padding:12px;border:none;border-radius:10px;cursor:pointer}
+.btn-submit{background:#2c5364;color:#fff}
+.btn-clear{background:#ccc}
+.table-card{margin-top:30px}
+.table-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.btn-excel{background:#1d6f42;color:#fff}
+.btn-filter{background:#2c5364;color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:15px}
+th,td{padding:10px;text-align:center;border-bottom:1px solid #ddd}
+th{background:#2c5364;color:#fff}
+.total-row td{font-weight:600;background:#f3f6f8}
+.edit-btn{background:#ff9800;color:#fff;padding:5px 10px;border-radius:6px}
+.save-btn{background:#4caf50;color:#fff;padding:5px 10px;border-radius:6px}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center}
+.modal-box{background:#fff;color:#333;padding:25px;width:90%;max-width:400px;border-radius:15px}
+.modal-actions{display:flex;gap:10px;margin-top:15px}
+
+@media(max-width:600px){.buttons{flex-direction:column}}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<!-- FORM -->
+<div class="card">
+<h2>Employee Attendance</h2>
+<div class="form-grid">
+  <div>
+    <label>Employee</label>
+    <select id="employee"><option>AvinashRaj</option></select>
+  </div>
+  <div>
+    <label>Work Mode</label>
+    <select id="workMode">
+      <option>Office</option>
+      <option>Work From Home</option>
+      <option>Leave</option>
+      <option>Holiday</option>
+    </select>
+  </div>
+  <div>
+    <label>Date</label>
+    <input type="date" id="date">
+  </div>
+  <div>
+    <label>Day</label>
+    <select id="day">
+      <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+      <option>Thursday</option><option>Friday</option><option>Saturday</option>
+    </select>
+  </div>
+  <div>
+    <label>Sign In</label>
+    <input type="text" id="time" readonly>
+  </div>
+</div>
+
+<div class="buttons">
+  <button class="btn-submit" onclick="signIn()">Sign In</button>
+  <button class="btn-clear" onclick="clearForm()">Clear</button>
+</div>
+</div>
+
+<!-- TABLE -->
+<div class="card table-card">
+<div class="table-header">
+<h3>Attendance Records</h3>
+<div style="display:flex;gap:10px;">
+  <button class="btn-excel" onclick="downloadExcel()">Download Excel</button>
+  <button class="btn-filter" onclick="openFilter()">Filter</button>
+  <button class="btn-excel" onclick="deleteAllData()" style="background:#d32f2f;">Delete All</button>
+</div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Name</th><th>Work Mode</th><th>Date</th><th>Day</th><th>Sign In</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- FILTER MODAL -->
+<div class="modal-overlay" id="filterModal">
+<div class="modal-box">
+<h3>Filter Attendance</h3>
+<label>Filter Type</label>
+<select id="filterType">
+  <option value="all">Show All</option>
+  <option value="month">Monthly</option>
+  <option value="Work From Home">Work From Home</option>
+  <option value="Leave">Leave</option>
+  <option value="Holiday">Holiday</option>
+</select>
+
+<input type="month" id="monthPicker" style="margin-top:10px;display:none">
+
+<div class="modal-actions">
+  <button onclick="closeFilter()">Cancel</button>
+  <button class="btn-submit" onclick="applyFilter()">Apply</button>
+</div>
+</div>
+</div>
+
+<script>
+const timeInput=document.getElementById("time");
+const tableBody=document.getElementById("tableBody");
+const monthPicker=document.getElementById("monthPicker");
+const filterType=document.getElementById("filterType");
+
+let attendanceData=[];
+
+// Load data from localStorage
+function loadData(){
+  const saved=localStorage.getItem("attendanceData");
+  if(saved){
+    attendanceData=JSON.parse(saved);
+    render(attendanceData);
+  }
+}
+
+// Save data to localStorage
+function saveData(){
+  localStorage.setItem("attendanceData",JSON.stringify(attendanceData));
+}
+
+setInterval(()=>timeInput.value=new Date().toLocaleTimeString(),1000);
+
+filterType.onchange=()=>monthPicker.style.display=
+filterType.value==="month"?"block":"none";
+
+loadData();
+
+function signIn(){
+  const record={
+    name:employee.value,
+    mode:workMode.value,
+    date:date.value,
+    day:day.value,
+    time:time.value
+  };
+  attendanceData.push(record);
+  saveData();
+  render(attendanceData);
+}
+
+function render(data){
+  tableBody.innerHTML="";
+  data.forEach((r,i)=>{
+    tableBody.innerHTML+=`
+    <tr>
+      <td>${r.name}</td>
+      <td>${r.mode}</td>
+      <td>${formatDate(r.date)}</td>
+      <td>${r.day}</td>
+      <td>${r.time}</td>
+      <td><button class="edit-btn" onclick="editRow(${i})">Edit</button> <button class="edit-btn" onclick="deleteRow(${i})" style="background:#d32f2f;">Delete</button></td>
+    </tr>`;
+  });
+
+  if(data.length){
+    tableBody.innerHTML+=`
+    <tr class="total-row">
+      <td colspan="6">Total Records : ${data.length}</td>
+    </tr>`;
+  }
+}
+
+function editRow(i){
+  const r=attendanceData[i];
+  tableBody.children[i].innerHTML=`
+    <td><input value="${r.name}"></td>
+    <td><select>
+      <option ${r.mode==="Office"?"selected":""}>Office</option>
+      <option ${r.mode==="Work From Home"?"selected":""}>Work From Home</option>
+      <option ${r.mode==="Leave"?"selected":""}>Leave</option>
+      <option ${r.mode==="Holiday"?"selected":""}>Holiday</option>
+    </select></td>
+    <td><input type="date" value="${r.date}"></td>
+    <td><input value="${r.day}"></td>
+    <td><input value="${r.time}"></td>
+    <td><button class="save-btn" onclick="saveRow(${i},this)">Save</button></td>`;
+}
+
+function saveRow(i,btn){
+  const row=btn.closest("tr").children;
+  attendanceData[i]={
+    name:row[0].children[0].value,
+    mode:row[1].children[0].value,
+    date:row[2].children[0].value,
+    day:row[3].children[0].value,
+    time:row[4].children[0].value
+  };
+  saveData();
+  render(attendanceData);
+}
+
+function applyFilter(){
+  let filtered=[...attendanceData];
+  if(filterType.value==="month"){
+    const [y,m]=monthPicker.value.split("-");
+    filtered=filtered.filter(r=>r.date.startsWith(`${y}-${m}`));
+  }else if(filterType.value!=="all"){
+    filtered=filtered.filter(r=>r.mode===filterType.value);
+  }
+  render(filtered);
+  closeFilter();
+}
+
+function formatDate(d){
+  return d.split("-").reverse().join("-");
+}
+
+function clearForm(){date.value="";}
+function openFilter(){filterModal.style.display="flex";}
+function closeFilter(){filterModal.style.display="none";}
+function downloadExcel(){
+  const ws=XLSX.utils.json_to_sheet(attendanceData);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Attendance");
+  XLSX.writeFile(wb,"Attendance.xlsx");
+}
+
+function deleteRow(index){
+  if(confirm("Are you sure you want to delete this record?")){
+    attendanceData.splice(index,1);
+    saveData();
+    render(attendanceData);
+  }
+}
+
+function deleteAllData(){
+  if(confirm("Are you sure you want to delete ALL attendance records? This cannot be undone!")){
+    attendanceData=[];
+    saveData();
+    render(attendanceData);
+  }
+}
+</script>
+</body>
+</html>
